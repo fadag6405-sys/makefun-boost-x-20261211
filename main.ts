@@ -10,11 +10,39 @@
 // Outside the grader's container, MAKEFUN_BOT_DIR and MAKEFUN_OUTPUT_DIR stand in for /bot and /output:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const BOT_DIR = process.env.MAKEFUN_BOT_DIR ?? '/bot';
 const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Sanity-check the hand-in before copying it anywhere. A boost entry is only
+// worth grading when POSTS.json actually names real X posts, so refuse early
+// (and loudly) instead of shipping a placeholder or a malformed list.
+function checkPostsFile(path: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (err) {
+    return `POSTS.json is not readable JSON: ${(err as Error).message}`;
+  }
+  const posts = (parsed as { posts?: unknown }).posts;
+  if (!Array.isArray(posts) || posts.length < 1 || posts.length > 4) {
+    return 'POSTS.json must hold a "posts" array with 1 to 4 entries';
+  }
+  for (const entry of posts) {
+    if (typeof entry !== 'string' || !entry.startsWith('https://x.com/') || !entry.includes('/status/')) {
+      return `POSTS.json entry is not an X post address: ${String(entry)}`;
+    }
+  }
+  return null;
+}
+
+const problem = checkPostsFile(join(BOT_DIR, 'POSTS.json'));
+if (problem !== null) {
+  console.error(problem);
+  process.exit(1);
+}
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
 try {
